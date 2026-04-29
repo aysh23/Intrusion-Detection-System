@@ -1,0 +1,20 @@
+env/
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+runs/
+results/
+uploads/
+
+*.pt
+*.mp4
+
+dataset/
+cct/
+peds/
+Pedestrian Detection/
+
+New Text Document.txt
+New Text Document (2).txt

@@ -1,0 +1,1192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>IDS — Intrusion Detection System</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet"/>
+<style>
+:root {
+  --bg:       #07090f;
+  --s1:       #0d1117;
+  --s2:       #121820;
+  --s3:       #1a2235;
+  --border:   #1e2d45;
+  --red:      #ff2d2d;
+  --red2:     #ff6b6b;
+  --green:    #00e676;
+  --cyan:     #18c8ff;
+  --yellow:   #ffd740;
+  --text:     #c8d8f0;
+  --muted:    #4a6080;
+  --mono:     'JetBrains Mono', monospace;
+  --display:  'Syne', sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font-family:var(--display);min-height:100vh;overflow-x:hidden}
+
+/* ── scanlines ── */
+body::after{content:'';position:fixed;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 3px,rgba(0,0,0,0.06) 3px,rgba(0,0,0,0.06) 4px);pointer-events:none;z-index:9999}
+
+/* ── LAYOUT ── */
+.shell{display:grid;grid-template-columns:260px 1fr;grid-template-rows:60px 1fr;min-height:100vh}
+
+/* ── TOPBAR ── */
+.topbar{grid-column:1/-1;background:var(--s1);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 24px;gap:16px;z-index:100}
+.logo{font-family:var(--mono);font-size:15px;font-weight:700;color:#fff;letter-spacing:0.05em}
+.logo span{color:var(--red)}
+.topbar-badge{display:flex;align-items:center;gap:6px;background:rgba(255,45,45,0.1);border:1px solid rgba(255,45,45,0.25);border-radius:4px;padding:4px 10px;font-family:var(--mono);font-size:11px;color:var(--red)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--red);animation:blink 1.4s step-end infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0.2}}
+.topbar-right{margin-left:auto;display:flex;align-items:center;gap:12px}
+.model-select{background:var(--s2);border:1px solid var(--border);border-radius:6px;padding:6px 10px;font-family:var(--mono);font-size:11px;color:var(--cyan);cursor:pointer;outline:none}
+
+/* ── SIDEBAR ── */
+.sidebar{background:var(--s1);border-right:1px solid var(--border);padding:20px 16px;display:flex;flex-direction:column;gap:8px;overflow-y:auto}
+.sidebar-section{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:0.12em;color:var(--muted);padding:12px 8px 6px}
+.nav-btn{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;color:var(--muted);transition:all 0.18s;border:none;background:none;width:100%;text-align:left}
+.nav-btn:hover{background:var(--s3);color:var(--text)}
+.nav-btn.active{background:rgba(255,45,45,0.12);color:var(--red);border:1px solid rgba(255,45,45,0.2)}
+.nav-btn .icon{font-size:16px;width:20px;text-align:center}
+
+/* Status card in sidebar */
+.status-card{background:var(--s2);border:1px solid var(--border);border-radius:10px;padding:14px;margin-top:auto}
+.status-card h4{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:0.1em;color:var(--muted);margin-bottom:10px}
+.stat-row{display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid var(--border)}
+.stat-row:last-child{border-bottom:none}
+.stat-label{font-family:var(--mono);font-size:11px;color:var(--muted)}
+.stat-val{font-family:var(--mono);font-size:13px;font-weight:700;color:#fff}
+.stat-val.red{color:var(--red)}
+.stat-val.green{color:var(--green)}
+.stat-val.cyan{color:var(--cyan)}
+
+/* ── MAIN ── */
+.main{overflow-y:auto;padding:24px}
+.panel{display:none}
+.panel.active{display:block}
+
+/* ── PAGE TITLE ── */
+.page-title{font-size:22px;font-weight:800;color:#fff;margin-bottom:4px}
+.page-sub{font-family:var(--mono);font-size:12px;color:var(--muted);margin-bottom:24px}
+
+/* ── CARDS ── */
+.grid{display:grid;gap:16px}
+.g2{grid-template-columns:1fr 1fr}
+.g3{grid-template-columns:1fr 1fr 1fr}
+.g12{grid-template-columns:1fr 2fr}
+.g21{grid-template-columns:2fr 1fr}
+
+.card{background:var(--s2);border:1px solid var(--border);border-radius:12px;padding:20px;position:relative;overflow:hidden}
+.card-top{position:absolute;top:0;left:0;right:0;height:2px}
+.card-top.r{background:linear-gradient(90deg,var(--red),transparent)}
+.card-top.g{background:linear-gradient(90deg,var(--green),transparent)}
+.card-top.c{background:linear-gradient(90deg,var(--cyan),transparent)}
+.card-top.y{background:linear-gradient(90deg,var(--yellow),transparent)}
+.card h3{font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:0.1em;color:var(--muted);margin-bottom:12px}
+
+/* ── UPLOAD ZONE ── */
+.upload-zone{border:2px dashed var(--border);border-radius:12px;padding:40px;text-align:center;cursor:pointer;transition:all 0.2s;background:var(--s1)}
+.upload-zone:hover,.upload-zone.drag{border-color:var(--cyan);background:rgba(24,200,255,0.04)}
+.upload-zone .upload-icon{font-size:40px;margin-bottom:12px}
+.upload-zone h3{font-size:16px;font-weight:700;color:#fff;margin-bottom:6px}
+.upload-zone p{font-family:var(--mono);font-size:12px;color:var(--muted)}
+#file-input{display:none}
+
+/* ── VIDEO INFO ── */
+.video-info{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px}
+.vinfo-box{background:var(--s3);border-radius:8px;padding:12px;text-align:center}
+.vinfo-box .vval{font-family:var(--mono);font-size:18px;font-weight:700;color:#fff}
+.vinfo-box .vlabel{font-family:var(--mono);font-size:10px;color:var(--muted);text-transform:uppercase;margin-top:3px}
+
+/* ── ROI PICKER ── */
+.roi-wrapper{position:relative;display:inline-block;cursor:crosshair;border-radius:8px;overflow:hidden;max-width:100%}
+.roi-wrapper img{display:block;width:100%;border-radius:8px}
+#roi-canvas{position:absolute;top:0;left:0;width:100%;height:100%;border-radius:8px}
+.roi-inputs{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:10px;margin-top:14px}
+.roi-input-group label{font-family:var(--mono);font-size:10px;color:var(--muted);text-transform:uppercase;display:block;margin-bottom:4px}
+.roi-input-group input{width:100%;background:var(--s3);border:1px solid var(--border);border-radius:6px;padding:8px 10px;font-family:var(--mono);font-size:13px;color:var(--cyan);outline:none}
+.roi-input-group input:focus{border-color:var(--cyan)}
+
+/* ── BUTTONS ── */
+.btn{display:inline-flex;align-items:center;gap:8px;padding:10px 20px;border-radius:8px;font-family:var(--mono);font-size:13px;font-weight:700;cursor:pointer;border:none;transition:all 0.18s;letter-spacing:0.03em}
+.btn-red{background:var(--red);color:#fff}
+.btn-red:hover{background:#e62020;transform:translateY(-1px)}
+.btn-red:disabled{background:var(--s3);color:var(--muted);cursor:not-allowed;transform:none}
+.btn-outline{background:transparent;border:1px solid var(--border);color:var(--text)}
+.btn-outline:hover{border-color:var(--cyan);color:var(--cyan)}
+.btn-green{background:var(--green);color:#000}
+.btn-green:hover{background:#00c766}
+.btn-cyan{background:var(--cyan);color:#000}
+.btn-cyan:hover{opacity:0.85}
+.btn-sm{padding:7px 14px;font-size:11px}
+
+/* ── PROGRESS ── */
+.progress-wrap{margin:16px 0}
+.progress-label{display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;color:var(--muted);margin-bottom:6px}
+.progress-track{height:6px;background:var(--s3);border-radius:3px;overflow:hidden}
+.progress-fill{height:100%;background:linear-gradient(90deg,var(--red),var(--yellow));border-radius:3px;transition:width 0.5s ease;width:0%}
+
+/* ── METRICS ── */
+.metric-big{text-align:center;padding:20px 12px}
+.metric-big .num{font-family:var(--mono);font-size:40px;font-weight:700;line-height:1}
+.metric-big .label{font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:0.1em;color:var(--muted);margin-top:6px}
+
+/* ── ALERT LOG ── */
+.alert-list{max-height:280px;overflow-y:auto;display:flex;flex-direction:column;gap:6px}
+.alert-item{display:flex;align-items:center;gap:10px;background:var(--s3);border-left:3px solid var(--red);border-radius:0 6px 6px 0;padding:8px 12px;font-family:var(--mono);font-size:12px}
+.alert-item .atime{color:var(--yellow);font-weight:700}
+.alert-item .aframe{color:var(--muted)}
+.alert-item .aconf{color:var(--cyan);margin-left:auto}
+.no-alerts{text-align:center;padding:30px;font-family:var(--mono);font-size:12px;color:var(--muted)}
+
+/* ── OUTPUT VIDEO ── */
+.video-player{width:100%;border-radius:10px;border:1px solid var(--border);background:#000}
+.webcam-stage{position:relative;border-radius:10px;border:1px solid var(--border);background:#000;overflow:hidden;min-height:260px}
+.webcam-stage img{display:none;width:100%;height:260px;object-fit:cover;background:#000}
+.webcam-stage img.active{display:block}
+.webcam-stage canvas{position:absolute;top:0;left:0;width:100%;height:100%;cursor:crosshair}
+.webcam-placeholder{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:12px;font-family:var(--mono);font-size:12px;color:var(--muted);background:linear-gradient(180deg, rgba(10,14,22,0.9), rgba(0,0,0,0.95));z-index:1}
+.webcam-placeholder.hidden{display:none}
+.video-placeholder{height:320px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--s1);border-radius:10px;border:1px solid var(--border)}
+.video-placeholder .icon{font-size:48px;margin-bottom:12px}
+.video-placeholder p{font-family:var(--mono);font-size:12px;color:var(--muted)}
+
+/* ── RESULTS TABLE ── */
+.results-table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:13px}
+.results-table th{background:var(--s3);color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:0.08em;padding:10px 14px;text-align:left;border:1px solid var(--border)}
+.results-table td{padding:10px 14px;border:1px solid var(--border)}
+.results-table tr:nth-child(even) td{background:rgba(255,255,255,0.02)}
+.good{color:var(--green)}
+.warn{color:var(--yellow)}
+.bad{color:var(--red2)}
+
+/* ── STEP GUIDE ── */
+.steps{display:flex;flex-direction:column;gap:0}
+.step{display:flex;gap:16px;padding:16px 0;border-bottom:1px solid var(--border)}
+.step:last-child{border-bottom:none}
+.step-num{flex-shrink:0;width:32px;height:32px;background:rgba(255,45,45,0.1);border:1px solid rgba(255,45,45,0.3);border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:12px;font-weight:700;color:var(--red)}
+.step-body h4{font-size:14px;font-weight:700;color:#fff;margin-bottom:4px}
+.step-body p{font-family:var(--mono);font-size:12px;color:var(--muted);line-height:1.6}
+
+/* ── TAG ── */
+.tag{display:inline-block;padding:2px 8px;border-radius:4px;font-family:var(--mono);font-size:11px}
+.tag-r{background:rgba(255,45,45,0.12);color:var(--red);border:1px solid rgba(255,45,45,0.2)}
+.tag-g{background:rgba(0,230,118,0.1);color:var(--green);border:1px solid rgba(0,230,118,0.2)}
+.tag-c{background:rgba(24,200,255,0.1);color:var(--cyan);border:1px solid rgba(24,200,255,0.2)}
+
+/* ── TOAST ── */
+.toast{position:fixed;bottom:24px;right:24px;background:var(--s2);border:1px solid var(--border);border-radius:10px;padding:14px 20px;font-family:var(--mono);font-size:13px;color:#fff;z-index:9998;transform:translateY(80px);opacity:0;transition:all 0.3s;max-width:320px}
+.toast.show{transform:translateY(0);opacity:1}
+.toast.success{border-color:var(--green);color:var(--green)}
+.toast.error{border-color:var(--red);color:var(--red2)}
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+
+/* ── ALERT FLASH overlay (when intrusion active) ── */
+.alert-banner{display:none;position:fixed;top:60px;left:260px;right:0;background:rgba(200,0,0,0.85);padding:10px 20px;z-index:500;font-family:var(--mono);font-size:14px;color:#fff;font-weight:700;text-align:center;animation:flashbanner 0.8s ease-in-out infinite alternate}
+.alert-banner.show{display:block}
+@keyframes flashbanner{from{opacity:1}to{opacity:0.6}}
+</style>
+</head>
+<body>
+
+<div class="shell">
+
+  <!-- ═══ TOPBAR ═══ -->
+  <header class="topbar">
+    <div class="logo">IDS<span>/</span>DASHBOARD</div>
+    <div class="topbar-badge"><span class="dot"></span>YOLOv8 Active</div>
+    <div class="topbar-right">
+      <select class="model-select" id="model-select" onchange="switchModel(this.value)">
+        <option value="yolov8n.pt">pretrained yolov8n</option>
+        <option value="runs/detect/models/ids_finetune2/weights/best.pt">yolov8n v2</option>
+        <option value="runs/detect/models/ids_finetune32/weights/best.pt">yolov8s v3</option>
+      </select>
+      <span style="font-family:var(--mono);font-size:11px;color:var(--muted)" id="model-status">● Ready</span>
+    </div>
+  </header>
+
+  <!-- ═══ SIDEBAR ═══ -->
+  <aside class="sidebar">
+    <div class="sidebar-section">Navigation</div>
+    <button class="nav-btn active" onclick="showPanel('upload')" id="nav-upload">
+      <span class="icon">📁</span> Upload & Setup
+    </button>
+    <button class="nav-btn" onclick="showPanel('detect')" id="nav-detect">
+      <span class="icon">🎯</span> Run Detection
+    </button>
+    <button class="nav-btn" onclick="showPanel('results')" id="nav-results">
+      <span class="icon">📊</span> Results
+    </button>
+    <button class="nav-btn" onclick="showPanel('output')" id="nav-output">
+      <span class="icon">🎬</span> Output Video
+    </button>
+    <button class="nav-btn" onclick="showPanel('webcam')" id="nav-webcam">
+      <span class="icon">📷</span> Live Webcam
+    </button>
+
+    <div class="sidebar-section" style="margin-top:8px">Live Stats</div>
+    <div class="status-card">
+      <h4>Session Stats</h4>
+      <div class="stat-row">
+        <span class="stat-label">Status</span>
+        <span class="stat-val" id="sb-status">Idle</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">Frame</span>
+        <span class="stat-val cyan" id="sb-frame">—</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">Intrusions</span>
+        <span class="stat-val red" id="sb-intrusions">0</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">Speed</span>
+        <span class="stat-val green" id="sb-fps">— fps</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ═══ MAIN ═══ -->
+  <main class="main">
+
+    <!-- ─── PANEL: UPLOAD ─── -->
+    <div class="panel active" id="panel-upload">
+      <div class="page-title">Upload & Configure</div>
+      <div class="page-sub">// upload video → set ROI → choose model</div>
+
+      <div class="grid g12" style="gap:20px">
+        <!-- Upload -->
+        <div>
+          <div class="card">
+            <div class="card-top c"></div>
+            <h3>Video File</h3>
+            <div class="upload-zone" id="upload-zone" onclick="document.getElementById('file-input').click()"
+                 ondragover="event.preventDefault();this.classList.add('drag')"
+                 ondragleave="this.classList.remove('drag')"
+                 ondrop="handleDrop(event)">
+              <div class="upload-icon">📹</div>
+              <h3>Drop video here or click to browse</h3>
+              <p>Supports MP4, AVI, MOV — any OpenCV-readable format</p>
+            </div>
+            <input type="file" id="file-input" accept="video/*" onchange="uploadVideo(this.files[0])"/>
+            <div class="video-info" id="video-info" style="display:none">
+              <div class="vinfo-box"><div class="vval" id="vi-w">—</div><div class="vlabel">Width</div></div>
+              <div class="vinfo-box"><div class="vval" id="vi-h">—</div><div class="vlabel">Height</div></div>
+              <div class="vinfo-box"><div class="vval" id="vi-fps">—</div><div class="vlabel">FPS</div></div>
+              <div class="vinfo-box"><div class="vval" id="vi-frames">—</div><div class="vlabel">Frames</div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Model -->
+        <div>
+          <div class="card" style="height:100%">
+            <div class="card-top y"></div>
+            <h3>Model Selection</h3>
+            <div style="margin-top:8px">
+              <div style="font-family:var(--mono);font-size:12px;color:var(--muted);margin-bottom:8px">Active model:</div>
+              <div style="font-family:var(--mono);font-size:14px;color:var(--cyan);font-weight:700" id="active-model-display">yolov8n.pt (Pretrained)</div>
+              <div style="margin-top:16px;font-family:var(--mono);font-size:12px;color:var(--muted)">
+                Switch model using the dropdown in the top bar.<br><br>
+                Fine-tuned model path:<br>
+                <span style="color:var(--yellow)">models/ids_finetune/weights/best.pt</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ROI Picker -->
+      <div class="card" style="margin-top:20px">
+        <div class="card-top r"></div>
+        <h3>Region of Interest (ROI) — Click and Drag to Draw</h3>
+        <div style="margin-bottom:12px;font-family:var(--mono);font-size:12px;color:var(--muted)">
+          Upload a video first, then drag on the frame below to define the restricted zone.
+        </div>
+        <div id="roi-picker-area">
+          <div style="height:200px;display:flex;align-items:center;justify-content:center;background:var(--s1);border-radius:8px;border:1px dashed var(--border)">
+            <div style="text-align:center">
+              <div style="font-size:32px;margin-bottom:8px">📐</div>
+              <div style="font-family:var(--mono);font-size:12px;color:var(--muted)">Upload a video to enable ROI picker</div>
+            </div>
+          </div>
+        </div>
+        <div class="roi-inputs" id="roi-inputs">
+          <div class="roi-input-group">
+            <label>X1 (left)</label>
+            <input type="number" id="roi-x1" value="0.30" step="0.01" min="0" max="1" onchange="updateROIFromInputs()"/>
+          </div>
+          <div class="roi-input-group">
+            <label>Y1 (top)</label>
+            <input type="number" id="roi-y1" value="0.20" step="0.01" min="0" max="1" onchange="updateROIFromInputs()"/>
+          </div>
+          <div class="roi-input-group">
+            <label>X2 (right)</label>
+            <input type="number" id="roi-x2" value="0.75" step="0.01" min="0" max="1" onchange="updateROIFromInputs()"/>
+          </div>
+          <div class="roi-input-group">
+            <label>Y2 (bottom)</label>
+            <input type="number" id="roi-y2" value="0.85" step="0.01" min="0" max="1" onchange="updateROIFromInputs()"/>
+          </div>
+        </div>
+        <div style="margin-top:14px;display:flex;gap:10px">
+          <button class="btn btn-outline btn-sm" onclick="resetROI()">↺ Reset ROI</button>
+          <button class="btn btn-cyan btn-sm" onclick="applyROI()">✓ Apply ROI</button>
+        </div>
+      </div>
+
+      <div style="margin-top:20px;display:flex;gap:12px">
+        <button class="btn btn-red" onclick="showPanel('detect')" id="btn-proceed">
+          → Proceed to Detection
+        </button>
+      </div>
+    </div>
+
+    <!-- ─── PANEL: DETECT ─── -->
+    <div class="panel" id="panel-detect">
+      <div class="page-title">Run Detection</div>
+      <div class="page-sub">// start detection · monitor progress · live alerts</div>
+
+      <div class="grid g3" style="margin-bottom:20px">
+        <div class="card">
+          <div class="card-top r"></div>
+          <div class="metric-big">
+            <div class="num" id="m-frames" style="color:var(--cyan)">0</div>
+            <div class="label">Frames Processed</div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-top r"></div>
+          <div class="metric-big">
+            <div class="num" id="m-intrusions" style="color:var(--red)">0</div>
+            <div class="label">Intrusion Frames</div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-top g"></div>
+          <div class="metric-big">
+            <div class="num" id="m-fps" style="color:var(--green)">0</div>
+            <div class="label">Processing FPS</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-top c"></div>
+        <h3>Progress</h3>
+        <div class="progress-wrap">
+          <div class="progress-label">
+            <span id="prog-label">Waiting to start…</span>
+            <span id="prog-pct">0%</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="prog-bar"></div>
+          </div>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:16px">
+          <button class="btn btn-red" id="btn-start" onclick="startDetection()">▶ Start Detection</button>
+          <button class="btn btn-outline" id="btn-stop" onclick="stopDetection()" disabled>■ Stop</button>
+        </div>
+      </div>
+
+      <!-- Alert log -->
+      <div class="card">
+        <div class="card-top r"></div>
+        <h3>Live Intrusion Log</h3>
+        <div class="alert-list" id="alert-list">
+          <div class="no-alerts">No intrusions detected yet — system monitoring…</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ─── PANEL: RESULTS ─── -->
+    <div class="panel" id="panel-results">
+      <div class="page-title">Results & Metrics</div>
+      <div class="page-sub">// detection summary · performance metrics · export</div>
+
+      <div class="grid g3" style="margin-bottom:20px">
+        <div class="card">
+          <div class="card-top c"></div>
+          <div class="metric-big">
+            <div class="num" id="r-total" style="color:#fff">—</div>
+            <div class="label">Total Frames</div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-top r"></div>
+          <div class="metric-big">
+            <div class="num" id="r-intrusions" style="color:var(--red)">—</div>
+            <div class="label">Intrusion Frames</div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-top g"></div>
+          <div class="metric-big">
+            <div class="num" id="r-pct" style="color:var(--green)">—</div>
+            <div class="label">Intrusion Rate %</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-top y"></div>
+        <h3>Detection Summary Table</h3>
+        <table class="results-table" style="margin-top:12px">
+          <thead>
+            <tr><th>Parameter</th><th>Value</th><th>Status</th></tr>
+          </thead>
+          <tbody id="results-tbody">
+            <tr><td colspan="3" style="text-align:center;color:var(--muted);font-family:var(--mono);font-size:12px;padding:20px">Run detection first to see results</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div style="display:flex;gap:12px">
+        <button class="btn btn-outline" onclick="downloadOutput()">⬇ Download Video</button>
+        <button class="btn btn-outline" onclick="downloadCSV()">⬇ Download Log CSV</button>
+      </div>
+    </div>
+
+    <!-- ─── PANEL: OUTPUT VIDEO ─── -->
+    <div class="panel" id="panel-output">
+      <div class="page-title">Output Video</div>
+      <div class="page-sub">// annotated video with ROI and intrusion alerts</div>
+
+      <div class="card">
+        <div class="card-top r"></div>
+        <h3>Annotated Output</h3>
+        <div id="video-container" style="margin-top:12px">
+          <div class="video-placeholder" id="video-placeholder">
+            <div class="icon">🎬</div>
+            <p>Run detection to generate output video</p>
+          </div>
+          <video id="output-video" class="video-player" controls style="display:none"></video>
+        </div>
+        <div style="margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <button class="btn btn-red btn-sm" onclick="loadOutputVideo()" id="btn-load-video">Load Output Video</button>
+          <button class="btn btn-outline btn-sm" onclick="downloadOutput()">⬇ Download MP4</button>
+          <span style="font-family:var(--mono);font-size:11px;color:var(--muted)" id="video-note">Output video loads after detection completes</span>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:20px">
+        <div class="card-top g"></div>
+        <h3>What You're Seeing</h3>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px">
+          <div style="font-family:var(--mono);font-size:13px;line-height:1.8">
+            <span class="tag tag-g">Green ROI border</span> — Safe, no person in zone<br>
+            <span class="tag tag-r">Red ROI border</span> — Alert! Person in zone<br>
+            <span style="color:var(--yellow);font-weight:700">Orange box</span> — Person detected outside ROI<br>
+            <span style="color:var(--red);font-weight:700">Red box</span> — Intruder inside ROI
+          </div>
+          <div style="font-family:var(--mono);font-size:13px;line-height:1.8;color:var(--muted)">
+            Top banner: ⚠ INTRUSION DETECTED<br>
+            Bottom HUD: frame counter + FPS<br>
+            CSV log saved to results/intrusion_log.csv
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ─── PANEL: WEBCAM ─── -->
+    <div class="panel" id="panel-webcam">
+      <div class="page-title">Live Webcam Detection</div>
+      <div class="page-sub">// draw ROI on live camera preview → run intrusion detection in real time</div>
+
+      <div class="grid g2" style="gap:20px">
+        <div class="card">
+          <div class="card-top c"></div>
+          <h3>Webcam Preview + ROI Drawer</h3>
+          <div class="webcam-stage" id="webcam-preview-stage" style="margin-top:12px">
+            <div class="webcam-placeholder" id="webcam-preview-placeholder">Start preview to see webcam feed</div>
+            <img id="webcam-preview" alt=""/>
+            <canvas id="webcam-roi-canvas"></canvas>
+          </div>
+          <div style="margin-top:10px;font-family:var(--mono);font-size:11px;color:var(--muted)">
+            Start preview, then drag over the live frame to place ROI.
+          </div>
+          <div style="margin-top:10px;display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:11px;color:var(--muted)">
+            <span id="cam-status-dot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--yellow)"></span>
+            <span id="cam-status-text">Camera status: checking...</span>
+          </div>
+          <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">
+            <button class="btn btn-outline btn-sm" onclick="startWebcamPreview()">Start Preview</button>
+            <button class="btn btn-outline btn-sm" onclick="stopWebcamPreview()">Stop Preview</button>
+            <button class="btn btn-cyan btn-sm" onclick="applyROI()">Apply ROI</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-top r"></div>
+          <h3>Live Detection Stream</h3>
+          <div class="webcam-stage" style="margin-top:12px">
+            <div class="webcam-placeholder" id="webcam-live-placeholder">Start live detection to view annotated feed</div>
+            <img id="webcam-live-feed" alt=""/>
+          </div>
+          <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">
+            <button class="btn btn-red btn-sm" id="btn-webcam-start" onclick="startWebcamDetection()">▶ Start Live Detection</button>
+            <button class="btn btn-outline btn-sm" id="btn-webcam-stop" onclick="stopWebcamDetection()" disabled>■ Stop Live Detection</button>
+          </div>
+          <div style="margin-top:10px;font-family:var(--mono);font-size:11px;color:var(--muted)" id="webcam-model-note">
+            Uses active model from top bar.
+          </div>
+        </div>
+      </div>
+
+      <div class="grid g3" style="margin-top:20px">
+        <div class="card">
+          <div class="card-top c"></div>
+          <div class="metric-big">
+            <div class="num" id="wm-frames" style="color:var(--cyan)">0</div>
+            <div class="label">Live Frames</div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-top r"></div>
+          <div class="metric-big">
+            <div class="num" id="wm-intrusions" style="color:var(--red)">0</div>
+            <div class="label">Live Intrusions</div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-top g"></div>
+          <div class="metric-big">
+            <div class="num" id="wm-fps" style="color:var(--green)">0</div>
+            <div class="label">Live FPS</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:20px">
+        <div class="card-top r"></div>
+        <h3>Live Webcam Intrusion Log</h3>
+        <div class="alert-list" id="webcam-alert-list">
+          <div class="no-alerts">No webcam intrusions detected yet.</div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- Alert flash banner -->
+<div class="alert-banner" id="alert-banner">⚠  INTRUSION DETECTED — Person entered restricted zone</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+let videoUploaded = false;
+let roiImg = null;
+let roiDrawing = false;
+let roiStart = null;
+let roiRect = {x1:0.30,y1:0.20,x2:0.75,y2:0.85};
+let pollingInterval = null;
+let lastAlertCount = 0;
+let webcamPollingInterval = null;
+let cameraStatusInterval = null;
+let webcamPreviewActive = false;
+let webcamLiveActive = false;
+let webcamRoiDrawing = false;
+let webcamRoiStart = null;
+
+// ── Panel switching ──
+function showPanel(id) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('panel-' + id).classList.add('active');
+  document.getElementById('nav-' + id).classList.add('active');
+  if (id !== 'webcam' && webcamPreviewActive) stopWebcamPreview();
+}
+
+// ── Toast ──
+function toast(msg, type='success') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show ' + type;
+  setTimeout(() => t.className = 'toast', 3000);
+}
+
+// ── Upload video ──
+function handleDrop(e) {
+  e.preventDefault();
+  document.getElementById('upload-zone').classList.remove('drag');
+  const file = e.dataTransfer.files[0];
+  if (file) uploadVideo(file);
+}
+
+async function uploadVideo(file) {
+  if (!file) return;
+  toast('Uploading video…');
+  const fd = new FormData();
+  fd.append('video', file);
+  try {
+    const res = await fetch('/api/upload', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (data.error) { toast(data.error, 'error'); return; }
+    // Update info
+    document.getElementById('vi-w').textContent = data.width;
+    document.getElementById('vi-h').textContent = data.height;
+    document.getElementById('vi-fps').textContent = data.fps;
+    document.getElementById('vi-frames').textContent = data.frames;
+    document.getElementById('video-info').style.display = 'grid';
+    // Load ROI picker
+    if (data.thumbnail) setupROIPicker(data.thumbnail);
+    videoUploaded = true;
+    toast('Video uploaded: ' + data.name);
+  } catch(e) { toast('Upload failed', 'error'); }
+}
+
+// ── ROI Picker ──
+function setupROIPicker(thumbnail) {
+  const area = document.getElementById('roi-picker-area');
+  area.innerHTML = `
+    <div class="roi-wrapper" id="roi-wrapper">
+      <img id="roi-img" src="${thumbnail}" alt="frame"/>
+      <canvas id="roi-canvas"></canvas>
+    </div>
+    <p style="font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:8px">
+      Click and drag on the image to draw the restricted zone
+    </p>`;
+  roiImg = document.getElementById('roi-img');
+  const canvas = document.getElementById('roi-canvas');
+  roiImg.onload = () => {
+    canvas.width  = roiImg.offsetWidth;
+    canvas.height = roiImg.offsetHeight;
+    drawROICanvas();
+  };
+  canvas.addEventListener('mousedown', roiMouseDown);
+  canvas.addEventListener('mousemove', roiMouseMove);
+  canvas.addEventListener('mouseup',   roiMouseUp);
+  window.addEventListener('resize', () => {
+    if(!roiImg) return;
+    canvas.width  = roiImg.offsetWidth;
+    canvas.height = roiImg.offsetHeight;
+    drawROICanvas();
+  });
+}
+
+function roiMouseDown(e) {
+  const r = e.target.getBoundingClientRect();
+  const w = e.target.width, h = e.target.height;
+  roiStart = { x: (e.clientX - r.left)/w, y: (e.clientY - r.top)/h };
+  roiDrawing = true;
+}
+function roiMouseMove(e) {
+  if (!roiDrawing) return;
+  const r = e.target.getBoundingClientRect();
+  const w = e.target.width, h = e.target.height;
+  const cx = (e.clientX - r.left)/w;
+  const cy = (e.clientY - r.top)/h;
+  roiRect = {
+    x1: Math.min(roiStart.x, cx), y1: Math.min(roiStart.y, cy),
+    x2: Math.max(roiStart.x, cx), y2: Math.max(roiStart.y, cy)
+  };
+  drawROICanvas();
+  updateROIInputs();
+}
+function roiMouseUp() {
+  roiDrawing = false;
+}
+
+function drawROICanvas() {
+  const canvas = document.getElementById('roi-canvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0,0,w,h);
+  const x1=roiRect.x1*w, y1=roiRect.y1*h;
+  const x2=roiRect.x2*w, y2=roiRect.y2*h;
+  // Semi-transparent fill
+  ctx.fillStyle = 'rgba(255, 45, 45, 0.12)';
+  ctx.fillRect(x1,y1,x2-x1,y2-y1);
+  // Border
+  ctx.strokeStyle = '#ff2d2d';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x1,y1,x2-x1,y2-y1);
+  // Label
+  ctx.fillStyle = '#ff2d2d';
+  ctx.font = 'bold 12px JetBrains Mono, monospace';
+  ctx.fillText('ROI', x1+6, y1+18);
+  // Corner handles
+  [[x1,y1],[x2,y1],[x1,y2],[x2,y2]].forEach(([cx,cy]) => {
+    ctx.fillStyle = '#ff2d2d';
+    ctx.fillRect(cx-4,cy-4,8,8);
+  });
+}
+
+function updateROIInputs() {
+  document.getElementById('roi-x1').value = roiRect.x1.toFixed(2);
+  document.getElementById('roi-y1').value = roiRect.y1.toFixed(2);
+  document.getElementById('roi-x2').value = roiRect.x2.toFixed(2);
+  document.getElementById('roi-y2').value = roiRect.y2.toFixed(2);
+}
+function updateROIFromInputs() {
+  roiRect = {
+    x1: parseFloat(document.getElementById('roi-x1').value),
+    y1: parseFloat(document.getElementById('roi-y1').value),
+    x2: parseFloat(document.getElementById('roi-x2').value),
+    y2: parseFloat(document.getElementById('roi-y2').value),
+  };
+  drawROICanvas();
+  drawWebcamROICanvas();
+}
+function resetROI() {
+  roiRect = {x1:0.30,y1:0.20,x2:0.75,y2:0.85};
+  updateROIInputs();
+  drawROICanvas();
+  drawWebcamROICanvas();
+}
+async function applyROI() {
+  const res = await fetch('/api/set_roi', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify(roiRect)
+  });
+  const data = await res.json();
+  if (data.ok) toast('ROI applied ✓');
+  else toast('Failed to set ROI', 'error');
+}
+
+// ── Model switch ──
+async function switchModel(path) {
+  document.getElementById('model-status').textContent = '● Switching…';
+  document.getElementById('model-status').style.color = 'var(--yellow)';
+  try {
+    const res = await fetch('/api/set_model', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({path})
+    });
+    const data = await res.json();
+    if (data.ok) {
+      document.getElementById('model-status').textContent = '● Ready';
+      document.getElementById('model-status').style.color = 'var(--green)';
+      document.getElementById('active-model-display').textContent = path;
+      toast('Model switched: ' + path);
+    } else {
+      document.getElementById('model-status').textContent = '● Error';
+      document.getElementById('model-status').style.color = 'var(--red)';
+      toast(data.error || 'Model not found', 'error');
+    }
+  } catch(e) { toast('Switch failed', 'error'); }
+}
+
+// ── Load available models ──
+async function loadModels() {
+  try {
+    const res = await fetch('/api/models');
+    const models = await res.json();
+    const sel = document.getElementById('model-select');
+    sel.innerHTML = '';
+    models.forEach(m => {
+      const opt = document.createElement('option');
+      opt.value = m;
+      const lower = m.toLowerCase();
+      if (lower.includes('finetune32')) opt.textContent = 'yolov8s v3';
+      else if (lower.includes('finetune2')) opt.textContent = 'yolov8n v2';
+      else opt.textContent = 'pretrained yolov8n';
+      sel.appendChild(opt);
+    });
+  } catch(e) {}
+}
+loadModels();
+
+// ── Detection ──
+async function startDetection() {
+  if (!videoUploaded) { toast('Please upload a video first', 'error'); return; }
+  await applyROI();
+  const res = await fetch('/api/start', {method:'POST'});
+  const data = await res.json();
+  if (data.error) { toast(data.error, 'error'); return; }
+  document.getElementById('btn-start').disabled = true;
+  document.getElementById('btn-stop').disabled = false;
+  toast('Detection started ▶');
+  startPolling();
+}
+
+async function stopDetection() {
+  await fetch('/api/stop', {method:'POST'});
+  document.getElementById('btn-stop').disabled = true;
+  toast('Detection stopped ■');
+}
+
+function startPolling() {
+  if (pollingInterval) clearInterval(pollingInterval);
+  pollingInterval = setInterval(pollProgress, 800);
+}
+
+async function pollProgress() {
+  try {
+    const res = await fetch('/api/progress');
+    const d = await res.json();
+    updateUI(d);
+    if (d.status === 'done') {
+      clearInterval(pollingInterval);
+      document.getElementById('btn-start').disabled = false;
+      document.getElementById('btn-stop').disabled = true;
+      toast('Detection complete! ✓ Check Results tab.');
+      updateResults(d);
+      document.getElementById('alert-banner').classList.remove('show');
+    }
+  } catch(e) {}
+}
+
+function updateUI(d) {
+  const pct = d.percent || 0;
+  document.getElementById('prog-bar').style.width = pct + '%';
+  document.getElementById('prog-pct').textContent = pct + '%';
+  document.getElementById('prog-label').textContent =
+    d.status === 'processing' ? `Processing frame ${d.frame} of ${d.total}…` :
+    d.status === 'done' ? 'Complete ✓' : 'Waiting…';
+
+  document.getElementById('m-frames').textContent = d.frame || 0;
+  document.getElementById('m-intrusions').textContent = d.intrusions || 0;
+  document.getElementById('m-fps').textContent = d.fps || 0;
+
+  // Sidebar
+  document.getElementById('sb-status').textContent = d.status === 'processing' ? 'Running' : d.status === 'done' ? 'Done' : 'Idle';
+  document.getElementById('sb-frame').textContent = d.frame ? `${d.frame}/${d.total}` : '—';
+  document.getElementById('sb-intrusions').textContent = d.intrusions || 0;
+  document.getElementById('sb-fps').textContent = (d.fps || 0) + ' fps';
+
+  // Alert log
+  if (d.alerts && d.alerts.length > 0) {
+    if (d.alerts.length !== lastAlertCount) {
+      lastAlertCount = d.alerts.length;
+      const list = document.getElementById('alert-list');
+      list.innerHTML = '';
+      // Show last 10 reversed (newest first)
+      [...d.alerts].reverse().forEach(a => {
+        const item = document.createElement('div');
+        item.className = 'alert-item';
+        item.innerHTML = `
+          <span class="atime">${a.time}s</span>
+          <span class="aframe">Frame #${a.frame}</span>
+          <span>⚠ Person in ROI</span>
+          <span class="aconf">conf: ${a.confs.join(', ')}</span>`;
+        list.appendChild(item);
+      });
+      // Flash banner
+      document.getElementById('alert-banner').classList.add('show');
+      setTimeout(() => document.getElementById('alert-banner').classList.remove('show'), 2000);
+    }
+  }
+}
+
+function updateResults(d) {
+  document.getElementById('r-total').textContent = d.total || '—';
+  document.getElementById('r-intrusions').textContent = d.intrusions || '—';
+  const pct = d.total ? (d.intrusions/d.total*100).toFixed(1) : '—';
+  document.getElementById('r-pct').textContent = pct;
+
+  const tbody = document.getElementById('results-tbody');
+  const safe = d.total - d.intrusions;
+  const elapsed = d.elapsed || '—';
+  tbody.innerHTML = `
+    <tr><td>Total Frames</td><td>${d.total}</td><td class="good">✓ Processed</td></tr>
+    <tr><td>Intrusion Frames</td><td>${d.intrusions} (${pct}%)</td><td class="${d.intrusions>0?'warn':'good'}">${d.intrusions>0?'⚠ Alerts triggered':'✓ Clean'}</td></tr>
+    <tr><td>Safe Frames</td><td>${safe}</td><td class="good">✓ No intrusion</td></tr>
+    <tr><td>Total Detections</td><td>${d.detections||'—'}</td><td class="good">✓</td></tr>
+    <tr><td>Avg Processing Speed</td><td>${d.fps} FPS</td><td class="good">✓ Real-time</td></tr>
+    <tr><td>Total Time</td><td>${elapsed}s</td><td class="good">✓ Complete</td></tr>
+    <tr><td>Model Used</td><td>${d.model||'yolov8n.pt'}</td><td class="good">✓ Active</td></tr>
+  `;
+}
+
+// ── Downloads ──
+function downloadOutput() { window.location.href = '/api/download_output'; }
+function downloadCSV()    { window.location.href = '/api/download_csv'; }
+
+// ── Load output video ──
+function loadOutputVideo() {
+  const v = document.getElementById('output-video');
+  const p = document.getElementById('video-placeholder');
+  v.src = '/api/view_output?t=' + Date.now();
+  v.style.display = 'block';
+  p.style.display = 'none';
+  document.getElementById('video-note').textContent = 'Loading video...';
+  v.load();
+  toast('Loading output video...');
+  v.onerror = function() {
+    toast('Error loading video', 'error');
+    console.error('Video load error:', v.error);
+  };
+}
+
+// ── Webcam Preview + ROI ──
+function bindWebcamROICanvas() {
+  const canvas = document.getElementById('webcam-roi-canvas');
+  canvas.onmousedown = webcamRoiMouseDown;
+  canvas.onmousemove = webcamRoiMouseMove;
+  canvas.onmouseup = webcamRoiMouseUp;
+  canvas.onmouseleave = webcamRoiMouseUp;
+}
+
+function syncWebcamROICanvas() {
+  const img = document.getElementById('webcam-preview');
+  const canvas = document.getElementById('webcam-roi-canvas');
+  if (!img || !canvas) return;
+  const w = img.clientWidth;
+  const h = img.clientHeight;
+  if (!w || !h) return;
+  canvas.width = w;
+  canvas.height = h;
+  drawWebcamROICanvas();
+}
+
+function drawWebcamROICanvas() {
+  const canvas = document.getElementById('webcam-roi-canvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width;
+  const h = canvas.height;
+  if (!w || !h) return;
+  ctx.clearRect(0, 0, w, h);
+
+  const x1 = roiRect.x1 * w;
+  const y1 = roiRect.y1 * h;
+  const x2 = roiRect.x2 * w;
+  const y2 = roiRect.y2 * h;
+
+  ctx.fillStyle = 'rgba(255, 45, 45, 0.12)';
+  ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
+  ctx.strokeStyle = '#ff2d2d';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+  ctx.fillStyle = '#ff2d2d';
+  ctx.font = 'bold 12px JetBrains Mono, monospace';
+  ctx.fillText('ROI', x1 + 6, y1 + 18);
+}
+
+function webcamRoiMouseDown(e) {
+  const rect = e.target.getBoundingClientRect();
+  webcamRoiStart = {
+    x: (e.clientX - rect.left) / e.target.width,
+    y: (e.clientY - rect.top) / e.target.height
+  };
+  webcamRoiDrawing = true;
+}
+
+function webcamRoiMouseMove(e) {
+  if (!webcamRoiDrawing) return;
+  const rect = e.target.getBoundingClientRect();
+  const cx = (e.clientX - rect.left) / e.target.width;
+  const cy = (e.clientY - rect.top) / e.target.height;
+  roiRect = {
+    x1: Math.min(webcamRoiStart.x, cx),
+    y1: Math.min(webcamRoiStart.y, cy),
+    x2: Math.max(webcamRoiStart.x, cx),
+    y2: Math.max(webcamRoiStart.y, cy)
+  };
+  updateROIInputs();
+  drawWebcamROICanvas();
+}
+
+function webcamRoiMouseUp() {
+  webcamRoiDrawing = false;
+}
+
+function updateCameraStatusUI(status, err='') {
+  const dot = document.getElementById('cam-status-dot');
+  const text = document.getElementById('cam-status-text');
+  if (!dot || !text) return;
+
+  if (status === 'ready') {
+    dot.style.background = 'var(--green)';
+    text.textContent = 'Camera status: ready';
+  } else if (status === 'busy') {
+    dot.style.background = 'var(--yellow)';
+    text.textContent = 'Camera status: busy';
+  } else if (status === 'error') {
+    dot.style.background = 'var(--red)';
+    text.textContent = 'Camera status: error' + (err ? (' - ' + err) : '');
+  } else {
+    dot.style.background = 'var(--yellow)';
+    text.textContent = 'Camera status: checking...';
+  }
+}
+
+async function refreshCameraStatus() {
+  try {
+    const res = await fetch('/api/webcam/camera_status');
+    const data = await res.json();
+    updateCameraStatusUI(data.status, data.error || '');
+    return data;
+  } catch(e) {
+    updateCameraStatusUI('error', 'status unavailable');
+    return { status: 'error', error: 'status unavailable' };
+  }
+}
+
+async function startWebcamPreview() {
+  if (webcamLiveActive) {
+    toast('Stop live detection first', 'error');
+    return;
+  }
+
+  const cam = await refreshCameraStatus();
+  if (cam.status !== 'ready') {
+    toast(cam.status === 'busy' ? 'Camera is busy' : ('Camera unavailable: ' + (cam.error || 'unknown')), 'error');
+    return;
+  }
+
+  const img = document.getElementById('webcam-preview');
+  const ph = document.getElementById('webcam-preview-placeholder');
+  ph.classList.remove('hidden');
+  ph.textContent = 'Opening webcam preview...';
+  img.onload = () => {
+    img.classList.add('active');
+    ph.classList.add('hidden');
+    syncWebcamROICanvas();
+    bindWebcamROICanvas();
+    refreshCameraStatus();
+  };
+  img.onerror = () => {
+    img.classList.remove('active');
+    ph.classList.remove('hidden');
+    ph.textContent = 'Unable to read webcam. Close other apps using the camera and try again.';
+    toast('Webcam preview failed', 'error');
+    refreshCameraStatus();
+  };
+  img.src = '/api/webcam/preview_feed?t=' + Date.now();
+  webcamPreviewActive = true;
+  setTimeout(syncWebcamROICanvas, 300);
+  toast('Webcam preview started');
+}
+
+function stopWebcamPreview() {
+  const img = document.getElementById('webcam-preview');
+  const ph = document.getElementById('webcam-preview-placeholder');
+  if (!img) return;
+  img.classList.remove('active');
+  img.src = '';
+  ph.classList.remove('hidden');
+  ph.textContent = 'Start preview to see webcam feed';
+  webcamPreviewActive = false;
+  refreshCameraStatus();
+}
+
+// ── Webcam Live Detection ──
+async function startWebcamDetection() {
+  await applyROI();
+  stopWebcamPreview();
+
+  const cam = await refreshCameraStatus();
+  if (cam.status !== 'ready') {
+    toast(cam.status === 'busy' ? 'Camera is busy' : ('Camera unavailable: ' + (cam.error || 'unknown')), 'error');
+    return;
+  }
+
+  const res = await fetch('/api/webcam/start', { method: 'POST' });
+  const data = await res.json();
+  if (data.error) {
+    toast(data.error, 'error');
+    return;
+  }
+
+  const liveImg = document.getElementById('webcam-live-feed');
+  const livePh = document.getElementById('webcam-live-placeholder');
+  livePh.classList.remove('hidden');
+  livePh.textContent = 'Opening live detection stream...';
+  liveImg.onload = () => {
+    liveImg.classList.add('active');
+    livePh.classList.add('hidden');
+    refreshCameraStatus();
+  };
+  liveImg.onerror = () => {
+    liveImg.classList.remove('active');
+    livePh.classList.remove('hidden');
+    livePh.textContent = 'Unable to open annotated feed.';
+    toast('Live feed failed', 'error');
+    refreshCameraStatus();
+  };
+  liveImg.src = '/api/webcam/feed?t=' + Date.now();
+  webcamLiveActive = true;
+
+  document.getElementById('btn-webcam-start').disabled = true;
+  document.getElementById('btn-webcam-stop').disabled = false;
+  toast('Webcam live detection started');
+  startWebcamPolling();
+}
+
+async function stopWebcamDetection() {
+  await fetch('/api/webcam/stop', { method: 'POST' });
+  webcamLiveActive = false;
+  const liveImg = document.getElementById('webcam-live-feed');
+  const livePh = document.getElementById('webcam-live-placeholder');
+  liveImg.classList.remove('active');
+  liveImg.src = '';
+  livePh.classList.remove('hidden');
+  livePh.textContent = 'Start live detection to view annotated feed';
+  document.getElementById('btn-webcam-start').disabled = false;
+  document.getElementById('btn-webcam-stop').disabled = true;
+  if (webcamPollingInterval) clearInterval(webcamPollingInterval);
+  refreshCameraStatus();
+  toast('Webcam live detection stopped');
+}
+
+function startWebcamPolling() {
+  if (webcamPollingInterval) clearInterval(webcamPollingInterval);
+  webcamPollingInterval = setInterval(pollWebcamStatus, 800);
+}
+
+async function pollWebcamStatus() {
+  try {
+    const res = await fetch('/api/webcam/status');
+    const d = await res.json();
+    updateWebcamUI(d);
+    document.getElementById('webcam-model-note').textContent = 'Using model: ' + (d.model || 'yolov8n.pt');
+
+    if ((d.status === 'stopped' || d.status === 'idle' || d.status === 'error') && webcamLiveActive) {
+      webcamLiveActive = false;
+      document.getElementById('btn-webcam-start').disabled = false;
+      document.getElementById('btn-webcam-stop').disabled = true;
+      const liveImg = document.getElementById('webcam-live-feed');
+      const livePh = document.getElementById('webcam-live-placeholder');
+      liveImg.classList.remove('active');
+      liveImg.src = '';
+      livePh.classList.remove('hidden');
+      livePh.textContent = d.status === 'error'
+        ? 'Live feed error. Check webcam access and try again.'
+        : 'Start live detection to view annotated feed';
+      if (webcamPollingInterval) clearInterval(webcamPollingInterval);
+      refreshCameraStatus();
+    }
+  } catch(e) {}
+}
+
+function updateWebcamUI(d) {
+  document.getElementById('wm-frames').textContent = d.frame || 0;
+  document.getElementById('wm-intrusions').textContent = d.intrusions || 0;
+  document.getElementById('wm-fps').textContent = d.fps || 0;
+
+  const list = document.getElementById('webcam-alert-list');
+  if (!d.alerts || d.alerts.length === 0) {
+    list.innerHTML = '<div class="no-alerts">No webcam intrusions detected yet.</div>';
+    return;
+  }
+
+  list.innerHTML = '';
+  [...d.alerts].reverse().forEach(a => {
+    const item = document.createElement('div');
+    item.className = 'alert-item';
+    item.innerHTML = `
+      <span class="atime">${a.time}s</span>
+      <span class="aframe">Frame #${a.frame}</span>
+      <span>⚠ Person in ROI</span>
+      <span class="aconf">conf: ${a.confs.join(', ')}</span>`;
+    list.appendChild(item);
+  });
+}
+
+window.addEventListener('resize', syncWebcamROICanvas);
+refreshCameraStatus();
+if (cameraStatusInterval) clearInterval(cameraStatusInterval);
+cameraStatusInterval = setInterval(refreshCameraStatus, 2000);
+</script>
+</body>
+</html>
