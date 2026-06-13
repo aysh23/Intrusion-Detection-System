@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: ids-dashboard
+    env: python
+    plan: free
+    buildCommand: |
+      pip install --upgrade pip && \
+      pip install -r requirements.txt && \
+      python -c "from ultralytics import YOLO; YOLO('yolov8n.pt')"
+    startCommand: gunicorn app:app
+    healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.10
+      - key: FLASK_ENV
+        value: production

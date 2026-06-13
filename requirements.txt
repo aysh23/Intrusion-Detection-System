@@ -6,3 +6,7 @@ matplotlib>=3.7.0
 Pillow>=9.5.0
 torch>=2.0.0
 torchvision>=0.15.0
+Flask>=2.3.0
+Flask-CORS>=4.0.0
+gunicorn>=21.0.0
+requests>=2.31.0

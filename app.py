@@ -511,7 +511,8 @@ def webcam_feed():
     return Response(generate(), mimetype="multipart/x-mixed-replace; boundary=frame")
 
 if __name__ == "__main__":
+    port = int(os.getenv("PORT", 5000))
     print("\n" + "="*50)
-    print("  IDS Dashboard running at http://localhost:5000")
+    print(f"  IDS Dashboard running on port {port}")
     print("="*50 + "\n")
-    app.run(debug=False, host="0.0.0.0", port=5000, threaded=True)
+    app.run(debug=False, host="0.0.0.0", port=port, threaded=True)
